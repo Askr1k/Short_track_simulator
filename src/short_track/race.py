@@ -15,8 +15,9 @@ from .config import (
     START_STAMINA_DRAIN, STAMINA_CAP_EXP, STRAIGHT_PUSH_IMPULSE, U_BLOCKS,
 )
 from .track import mats_limit, track_pos, zone_of
-from .drafting import DraftSlingshot
+from .drafting import DraftSlingshot, recover_stamina_in_draft
 from .utils import clamp, smoothstep
+
 
 class Race:
     """Состояние и физика одного заезда. Ввод — логические клавиши 'A','D','W','S','Q'."""
@@ -228,7 +229,6 @@ class Race:
         boost_accel, _, boost_triggered = self.draft_slingshot.update(
             dt, draft_strength, enabled=self.phase == "run"
         )
-
         # --- сила толчков (W / S)
         if "W" in self.down:
             self.power += 0.55 * dt
@@ -329,6 +329,10 @@ class Race:
             air_drain = BASE_STAMINA_DRAIN * (self.v / 12.0) ** 2
             self.stamina -= air_drain * (1.0 - DRAFT_MAX_SAVING * clamp(draft_strength, 0.0, 1.0)) * dt
         self.stamina = clamp(self.stamina + a.stamina_regen * dt, 0.0, a.stamina_max)
+        if self.phase == "run":
+            self.stamina = recover_stamina_in_draft(
+                self.stamina, a.stamina_max, draft_strength, dt
+            )
         if boost_triggered:
             self.say("РЫВОК ИЗ АЭРОМЕШКА", (110, 220, 245), DRAFT_BOOST_DURATION)
         if self.stamina <= 0.0 and not self.exhausted:

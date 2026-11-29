@@ -1,7 +1,6 @@
 """Athlete stat model and playable roster."""
 import sqlite3
 from dataclasses import dataclass
-from pathlib import Path
 
 ROSTER = []
 
@@ -32,26 +31,7 @@ class Athlete:
     lateral_agility: float = 1.0       # насколько быстро смещается при A/D
 
 
-paths = [
-    Path("data/game_data.db"),
-    Path("ShortTrackSimulator/data/game_data.db"),
-]
-for path in paths:
-    if not path.is_file():
-        continue
-
-    try:
-        candidate = sqlite3.connect(path)
-        candidate.execute("SELECT 1 FROM Athletes LIMIT 1")
-        game_data = candidate
-        break
-    except sqlite3.Error:
-        if "candidate" in locals():
-            candidate.close()
-
-if game_data is None:
-    raise FileNotFoundError("Не найдена подходящая база game_data.db")
-
+game_data = sqlite3.connect("data/game_data.db")
 cursor = game_data.cursor()
 cursor.execute("""SELECT * FROM Athletes""")
 athletes = cursor.fetchall()

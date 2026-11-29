@@ -16,7 +16,7 @@ from .config import (
     STAMINA_CAP_EXP, U_BLOCKS, U_MATS,
 )
 from .track import mats_limit, track_pos, zone_of
-from .drafting import DraftSlingshot
+from .drafting import DraftSlingshot, recover_stamina_in_draft
 from .utils import clamp, smoothstep
 
 
@@ -307,6 +307,10 @@ class Opponent:
             self.stamina -= air_drain * (1.0 - DRAFT_MAX_SAVING * draft_strength) * dt
 
         self.stamina = clamp(self.stamina + a.stamina_regen * dt, 0.0, a.stamina_max)
+        if race.phase == "run":
+            self.stamina = recover_stamina_in_draft(
+                self.stamina, a.stamina_max, draft_strength, dt
+            )
         self._steer(dt, target_u, kind="C" if race.phase != "start"
                     and zone_of(self.s)[0] == "C" else "S")
         if clock < self.slingshot_until:

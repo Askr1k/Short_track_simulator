@@ -5,7 +5,8 @@ import pygame
 from .athletes import ROSTER
 from .bot import RecordBot
 from .config import (
-    CX, CY, DISTANCES, DRAFT_BOOST_BUILD_TIME, GOLD, GREEN, H, GRADES,
+    CX, CY, DISTANCES, DRAFT_BOOST_BUILD_TIME,
+    DRAFT_STAMINA_RECOVERY_MIN_STRENGTH, GOLD, GREEN, H, GRADES,
     LAP_LEN, MAX_SPEED_SCALE, REDC,
     RACE_OPPONENT_COUNTS, START_TIME, W, WHITE, WORLD_RECORDS, YELLOW,
 )
@@ -76,9 +77,62 @@ class Game:
             self.track_img[distance] = build_track(distance)
         return self.track_img[distance]
 
+    def menu_button_rects(self):
+        """Возвращает прямоугольники кнопок меню для отрисовки и кликов."""
+        athlete_box = pygame.Rect(0, 0, 760, 330)
+        athlete_box.center = (CX, 465)
+        distances = []
+        for i in range(len(DISTANCES)):
+            rect = pygame.Rect(0, 0, 200, 64)
+            rect.center = (CX - 230 + i * 230, 232)
+            distances.append(rect)
+
+        return {
+            "distances": distances,
+            "power_down": pygame.Rect(CX - 235, 145, 36, 28),
+            "power_up": pygame.Rect(CX + 199, 145, 36, 28),
+            "mode": pygame.Rect(400, 174, 480, 24),
+            "athlete_box": athlete_box,
+            "athlete_prev": pygame.Rect(athlete_box.right - 112, athlete_box.y + 20, 36, 34),
+            "athlete_next": pygame.Rect(athlete_box.right - 64, athlete_box.y + 20, 36, 34),
+            "start": pygame.Rect(CX - 145, 654, 290, 50),
+        }
+
+    def draw_menu_button(self, rect, label, selected=False, font="hud"):
+        hovered = rect.collidepoint(pygame.mouse.get_pos())
+        if selected:
+            fill = (255, 196, 66)
+            text_color = (20, 30, 44)
+        else:
+            fill = (75, 112, 145) if hovered else (40, 62, 86)
+            text_color = WHITE
+        pygame.draw.rect(self.screen, fill, rect, border_radius=8)
+        pygame.draw.rect(self.screen, (185, 210, 230), rect, 1, border_radius=8)
+        draw_text(self.screen, self.fonts[font], label, rect.center,
+                  text_color, "center")
+
     def handle(self, ev):
         if ev.type == pygame.QUIT:
             return False
+        if self.state == "menu" and ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            buttons = self.menu_button_rects()
+            for i, rect in enumerate(buttons["distances"]):
+                if rect.collidepoint(ev.pos):
+                    self.dist_i = i
+                    return True
+            if buttons["power_down"].collidepoint(ev.pos):
+                self.player_power = clamp(self.player_power - 0.05, 0.2, 1.0)
+            elif buttons["power_up"].collidepoint(ev.pos):
+                self.player_power = clamp(self.player_power + 0.05, 0.2, 1.0)
+            elif buttons["mode"].collidepoint(ev.pos):
+                self.mode = "peloton" if self.mode == "solo" else "solo"
+            elif buttons["athlete_prev"].collidepoint(ev.pos):
+                self.ath_i = (self.ath_i - 1) % len(ROSTER)
+            elif buttons["athlete_next"].collidepoint(ev.pos):
+                self.ath_i = (self.ath_i + 1) % len(ROSTER)
+            elif buttons["start"].collidepoint(ev.pos):
+                self.start_race()
+            return True
         if self.state == "menu" and ev.type == pygame.KEYDOWN:
             name = self.logical(ev)
             if ev.key == pygame.K_ESCAPE:
@@ -121,6 +175,7 @@ class Game:
 
     def draw_menu(self):
         s = self.screen
+        buttons = self.menu_button_rects()
         s.blit(self.get_track(DISTANCES[self.dist_i]), (0, 0))
         veil = pygame.Surface((W, H), pygame.SRCALPHA)
         veil.fill((12, 26, 42, 150))
@@ -128,36 +183,36 @@ class Game:
         f = self.fonts
         draw_text(s, f["title"], "SHORT TRACK SIMULATOR",
                   (CX, 84), GOLD, "center", True)
-        draw_text(s, f["hud"], "1 / 2 / 3 или ↑↓ — дистанция      ← → — спортсмен      ENTER — старт",
+        draw_text(s, f["hud"], "Мышь или 1 / 2 / 3, ↑↓ — дистанция · Мышь или ← → — спортсмен · ENTER — старт",
                   (CX, 128), WHITE, "center")
-        draw_text(s, f["small"], "W / S — настроить силу толчка до старта: %.0f%%" % (self.player_power * 100),
+        draw_text(s, f["small"], "− / + или W / S — сила толчка до старта: %.0f%%" % (self.player_power * 100),
                   (CX, 158), (190, 220, 240), "center")
+        self.draw_menu_button(buttons["power_down"], "−", font="mid")
+        self.draw_menu_button(buttons["power_up"], "+", font="mid")
         mode_name = ("ПЕЛОТОН · %d соперников" % RACE_OPPONENT_COUNTS[DISTANCES[self.dist_i]]
                      if self.mode == "peloton" else "СОЛО")
-        draw_text(s, f["small"], "TAB — режим: %s" % mode_name,
-                  (CX, 180), (190, 220, 240), "center")
+        self.draw_menu_button(buttons["mode"], "TAB · РЕЖИМ: %s" % mode_name,
+                              selected=self.mode == "peloton", font="small")
         # дистанции
         for i, d in enumerate(DISTANCES):
-            r = pygame.Rect(0, 0, 200, 64)
-            r.center = (CX - 230 + i * 230, 232)
-            pygame.draw.rect(s, (255, 196, 66) if i == self.dist_i else (
-                40, 62, 86), r, border_radius=12)
-            draw_text(s, f["big"], "%d м" % d, r.center, (20, 30,
-                      44) if i == self.dist_i else WHITE, "center")
+            r = buttons["distances"][i]
+            self.draw_menu_button(r, "%d м" % d, selected=i == self.dist_i,
+                                  font="big")
             laps = d / LAP_LEN
             draw_text(s, f["tiny"], "%.1f круга" %
                       laps, (r.centerx, r.bottom + 12), WHITE, "center")
         # спортсмен
         a = ROSTER[self.ath_i]
-        box = pygame.Rect(0, 0, 760, 330)
-        box.center = (CX, 465)
+        box = buttons["athlete_box"]
         draw_panel(s, box, 16)
         pygame.draw.circle(s, a.color, (box.x + 70, box.y + 70), 30)
         pygame.draw.circle(s, (20, 30, 44), (box.x + 70, box.y + 70), 30, 3)
         draw_text(s, f["big"], a.name, (box.x + 125, box.y + 30), GOLD)
         draw_text(s, f["hud"], a.title, (box.x + 125, box.y + 78), WHITE)
-        draw_text(s, f["small"], "← →  сменить (%d / %d)" % (self.ath_i + 1,
-                  len(ROSTER)), (box.right - 20, box.y + 20), (170, 195, 215), "topright")
+        self.draw_menu_button(buttons["athlete_prev"], "<")
+        self.draw_menu_button(buttons["athlete_next"], ">")
+        draw_text(s, f["tiny"], "%d / %d" % (self.ath_i + 1, len(ROSTER)),
+                  (box.right - 46, box.y + 68), (170, 195, 215), "center")
         stats = [
             ("Макс. скорость", a.v_max * MAX_SPEED_SCALE, 13.0, 16.0),
             ("Выносливость", a.stamina_max, 70, 130),
@@ -175,6 +230,8 @@ class Game:
                      (val - lo) / (hi - lo), a.color)
         draw_text(s, f["tiny"], "Оптимальный интервал Q: %.2f с" %
                   a.cross_opt, (box.x + 40, box.bottom - 30), (170, 195, 215))
+        self.draw_menu_button(buttons["start"], "НАЧАТЬ ЗАБЕГ · ENTER",
+                              selected=True, font="hud")
 
     def draw_race(self):
         s, f, r = self.screen, self.fonts, self.race
@@ -239,9 +296,14 @@ class Game:
                   r.line_name(), (p.x + 12, p.y + 28), line_col)
         if self.peloton:
             saving = self.peloton.player_draft_saving_percent(r)
-            draft_label = "АЭРОМЕШОК: экономия %d%%" % saving if saving else "АЭРОМЕШОК: нет"
+            draft_strength = self.peloton.player_draft_strength(r)
+            recovering = draft_strength > DRAFT_STAMINA_RECOVERY_MIN_STRENGTH
+            if recovering:
+                draft_label = "АЭРОМЕШОК: экономия %d%% · выносливость +" % saving
+            else:
+                draft_label = "АЭРОМЕШОК: экономия %d%%" % saving if saving else "АЭРОМЕШОК: нет"
             draw_text(s, f["tiny"], draft_label,
-                      (p.x + 12, p.y + 49), (120, 220, 240))
+                      (p.x + 12, p.y + 49), (120, 245, 170) if recovering else (120, 220, 240))
             boost = r.draft_slingshot
             if boost.cooldown > 0.0:
                 boost_hint = "Рывок перезаряжается: %.1f с" % boost.cooldown
@@ -266,7 +328,6 @@ class Game:
                   (p.x + 12, p.y + 29), WHITE)
         draw_bar(s, pygame.Rect(p.x + 150, p.y + 31, 390, 14),
                  (r.power - 0.2) / 0.8, (110, 170, 240))
-
         # ---- нижняя правая панель: подсказка по зоне + обратная связь
         p = pygame.Rect(W - 640, H - 58, 630, 52)
         draw_panel(s, p)

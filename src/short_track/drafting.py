@@ -4,7 +4,29 @@ from .config import (
     DRAFT_BOOST_ACCEL, DRAFT_BOOST_BUILD_TIME, DRAFT_BOOST_COOLDOWN,
     DRAFT_BOOST_DURATION, DRAFT_BOOST_EXIT_STRENGTH,
     DRAFT_BOOST_MIN_STRENGTH,
+    DRAFT_STAMINA_RECOVERY_CAP, DRAFT_STAMINA_RECOVERY_MIN_STRENGTH,
+    DRAFT_STAMINA_RECOVERY_RATE,
 )
+
+
+def recover_stamina_in_draft(stamina, stamina_max, strength, dt):
+    """Постепенно восстанавливает выносливость в сильном аэромешке до лимита."""
+    strength = max(0.0, min(1.0, strength))
+    if strength <= DRAFT_STAMINA_RECOVERY_MIN_STRENGTH:
+        return stamina
+
+    recovery_limit = stamina_max * DRAFT_STAMINA_RECOVERY_CAP
+    if stamina >= recovery_limit:
+        return stamina
+
+    strength_factor = (
+        (strength - DRAFT_STAMINA_RECOVERY_MIN_STRENGTH)
+        / (1.0 - DRAFT_STAMINA_RECOVERY_MIN_STRENGTH)
+    )
+    return min(
+        recovery_limit,
+        stamina + DRAFT_STAMINA_RECOVERY_RATE * strength_factor * dt,
+    )
 
 
 class DraftSlingshot:
