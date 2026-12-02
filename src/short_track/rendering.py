@@ -69,7 +69,9 @@ def fmt_time(t):
 
 def build_track(distance):
     """Берёт готовую арену и поверх неё рисует только гоночную разметку."""
-    image = pygame.image.load(str(_asset_path("short_track_arena.png"))).convert()
+    image = pygame.image.load(
+        str(_asset_path("images/background/short_track_arena.png"))
+    ).convert()
     surf = pygame.transform.smoothscale(image, (W, H))
 
     # Внутренняя граница трассы и тонкая линия замера.
